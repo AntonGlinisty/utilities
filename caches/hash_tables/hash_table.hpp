@@ -66,13 +66,13 @@ class HashTable {
 
     // --------Hash policy--------
 
-    virtual float load_factor() const = 0;
+    float load_factor() const;
 
     float max_load_factor() const;
     void max_load_factor(float ml);
 
     virtual void rehash(size_type count) = 0;
-    virtual void reserve(size_type count) = 0;
+    void reserve(size_type count);
 
     // --------Observers--------
 

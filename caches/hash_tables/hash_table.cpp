@@ -66,6 +66,17 @@ template <
     typename KeyEqual,
     typename Allocator
 >
+float HashTable<Key, Value, Hash, KeyEqual, Allocator>::load_factor() const {
+    return static_cast<float>(this->elements_count) / bucket_count();
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
 float HashTable<Key, Value, Hash, KeyEqual, Allocator>::max_load_factor() const {
     return max_load_factor_value;
 }
@@ -83,6 +94,19 @@ void HashTable<Key, Value, Hash, KeyEqual, Allocator>::max_load_factor(float ml)
     }
 
     max_load_factor_value = ml;
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator    
+>
+void HashTable<Key, Value, Hash, KeyEqual, Allocator>::reserve(
+    HashTable<Key, Value, Hash, KeyEqual, Allocator>::size_type count
+) {
+    rehash(std::ceil(count / static_cast<double>(this->max_load_factor())));
 }
 
 template <

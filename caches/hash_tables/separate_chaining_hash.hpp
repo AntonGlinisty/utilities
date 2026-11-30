@@ -12,9 +12,21 @@ template <
 >
 class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocator> {
   private:
-    struct Node {
+    struct NodeBase {
+        NodeBase* next = nullptr;
+    };
+
+    struct Node: NodeBase {
         std::pair<const Key, Value> entry;
-        Node* next;
+
+        template <typename K>
+        explicit Node(K&& key) : entry(
+            std::piecewise_construct, std::forward_as_tuple(std::forward<K>(key)), std::tuple<>{}
+        ) {}
+
+        explicit Node(const std::pair<const Key, Value>& source) : entry(source) {}
+
+        Node(const Key& key, Value&& value) : entry(key, std::move(value)) {}
     };
 
     using NodeAllocator =
@@ -42,13 +54,11 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
   private:
     void copy_nodes(const SeparateChainingHash& other);
 
-    std::pair<size_type, node_type*> find_node(const Key& key);
-    std::pair<size_type, const node_type*> find_node(const Key& key) const;
+    node_type* find_node(const Key& key);
+    const node_type* find_node(const Key& key) const;
 
     template <typename K>
     Value& find_and_insert(K&& key);
-
-    size_type first_nonempty_bucket() const;
 
     class Iterator {
       public:
@@ -58,9 +68,8 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         using pointer = value_type*;
         using reference = SeparateChainingHash::reference;
 
-        Iterator() : buffer(nullptr), bucket_count(0), index(0), node(nullptr) {};
-        Iterator(Node* const* buffer_, size_type bucket_count_, size_type index_, Node* node_) :
-            buffer(buffer_), bucket_count(bucket_count_), index(index_), node(node_) {};
+        Iterator() : node(nullptr) {};
+        Iterator(Node* node_) : node(node_) {};
 
         pointer operator->() const;
         reference operator*() const;
@@ -71,9 +80,6 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         bool operator==(const Iterator& other) const = default;
 
       private:
-        Node* const* buffer;
-        size_type bucket_count;
-        size_type index;
         Node* node;
     };
 
@@ -85,9 +91,8 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         using pointer = const value_type*;
         using reference = const value_type&;
 
-        ConstIterator() : buffer(nullptr), bucket_count(0), index(0), node(nullptr) {};
-        ConstIterator(const Node* const* buffer_, size_type bucket_count_, size_type index_, const Node* node_) :
-            buffer(buffer_), bucket_count(bucket_count_), index(index_), node(node_) {};
+        ConstIterator() : node(nullptr) {};
+        ConstIterator(const Node* node_) : node(node_) {};
 
         pointer operator->() const;
         reference operator*() const;
@@ -98,9 +103,6 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         bool operator==(const ConstIterator& other) const = default;
 
       private:
-        const Node* const* buffer;
-        size_type bucket_count;
-        size_type index;
         const Node* node;
     };
 
@@ -162,12 +164,10 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
 
     // --------Hash policy--------
 
-    float load_factor() const;
-
     void rehash(size_type count) override;
-    void reserve(size_type count) override;
 
   private:
     NodeAllocator allocator;
-    std::vector<node_type*> storage;
+    std::vector<NodeBase*> buckets;
+    NodeBase* before_begin;
 };
