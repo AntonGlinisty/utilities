@@ -10,13 +10,13 @@ template <
     typename KeyEqual = std::equal_to<Key>,
     typename Allocator = std::allocator<std::pair<const Key, Value>>
 >
-class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocator> {
+class SeparateChainingHash : public HashTable<Key, Value, Hash, KeyEqual, Allocator> {
   private:
     struct NodeBase {
         NodeBase* next = nullptr;
     };
 
-    struct Node: NodeBase {
+    struct Node : NodeBase {
         std::pair<const Key, Value> entry;
 
         template <typename K>
@@ -31,6 +31,9 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
 
     using NodeAllocator =
         typename std::allocator_traits<Allocator>::template rebind_alloc<Node>;
+    using BucketAllocator =
+        typename std::allocator_traits<Allocator>::template rebind_alloc<NodeBase*>;
+    using BucketVector = std::vector<NodeBase*, BucketAllocator>;
 
     using Base = HashTable<Key, Value, Hash, KeyEqual, Allocator>;
 
@@ -68,8 +71,8 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         using pointer = value_type*;
         using reference = SeparateChainingHash::reference;
 
-        Iterator() : node(nullptr) {};
-        Iterator(Node* node_) : node(node_) {};
+        Iterator() : node(nullptr) {}
+        Iterator(Node* node_) : node(node_) {}
 
         pointer operator->() const;
         reference operator*() const;
@@ -91,8 +94,8 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
         using pointer = const value_type*;
         using reference = const value_type&;
 
-        ConstIterator() : node(nullptr) {};
-        ConstIterator(const Node* node_) : node(node_) {};
+        ConstIterator() : node(nullptr) {}
+        ConstIterator(const Node* node_) : node(node_) {}
 
         pointer operator->() const;
         reference operator*() const;
@@ -118,6 +121,7 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
     // --------Member functions--------
 
     SeparateChainingHash();
+    explicit SeparateChainingHash(const allocator_type& alloc);
     ~SeparateChainingHash() override;
 
     SeparateChainingHash(const SeparateChainingHash& other);
@@ -168,6 +172,6 @@ class SeparateChainingHash: public HashTable<Key, Value, Hash, KeyEqual, Allocat
 
   private:
     NodeAllocator allocator;
-    std::vector<NodeBase*> buckets;
-    NodeBase* before_begin;
+    BucketVector buckets;
+    NodeBase before_begin;
 };

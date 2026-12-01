@@ -1,7 +1,6 @@
 #include "separate_chaining_hash.hpp"
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -18,16 +17,12 @@ void SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::copy_nodes(
 ) {
     buckets.assign(other.buckets.size(), nullptr);
 
-    if (other.before_begin == nullptr || other.before_begin->next == nullptr) {
+    if (other.before_begin.next == nullptr) {
         return;
     }
 
-    if (before_begin == nullptr) {
-        before_begin = new NodeBase{};
-    }
-
-    NodeBase* tail = before_begin;
-    for (const NodeBase* current = other.before_begin->next; current != nullptr; current = current->next) {
+    NodeBase* tail = &before_begin;
+    for (const NodeBase* current = other.before_begin.next; current != nullptr; current = current->next) {
         const auto* source = static_cast<const Node*>(current);
         const size_type index = other.bucket(source->entry.first);
 
@@ -62,7 +57,7 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_node(const Key& key) const -> const node_type* {
-    size_type target_bucket = bucket(key);
+    const size_type target_bucket = bucket(key);
 
     const NodeBase* before = buckets[target_bucket];
     if (before == nullptr) {
@@ -70,7 +65,7 @@ auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_node(cons
     }
 
     for (const NodeBase* current = before->next; current != nullptr; current = current->next) {
-        const Node* node = static_cast<const Node*>(current);
+        const auto* node = static_cast<const Node*>(current);
         if (bucket(node->entry.first) != target_bucket) {
             break;
         }
@@ -97,7 +92,7 @@ Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_ins
     NodeBase* before = buckets[target_bucket];
     if (before != nullptr) {
         for (NodeBase* current = before->next; current != nullptr; current = current->next) {
-            Node* node = static_cast<Node*>(current);
+            auto* node = static_cast<Node*>(current);
             if (bucket(node->entry.first) != target_bucket) {
                 break;
             }
@@ -108,10 +103,6 @@ Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_ins
         }
     }
 
-    if (before_begin == nullptr) {
-        before_begin = new NodeBase{};
-    }
-
     Node* node = allocator.allocate(1);
     std::construct_at(node, std::forward<K>(key));
 
@@ -119,15 +110,15 @@ Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_ins
         node->next = before->next;
         before->next = node;
     } else {
-        NodeBase* old_head = before_begin->next;
+        NodeBase* old_head = before_begin.next;
         if (old_head != nullptr) {
             const auto* old_node = static_cast<const Node*>(old_head);
             buckets[bucket(old_node->entry.first)] = node;
         }
 
         node->next = old_head;
-        before_begin->next = node;
-        buckets[target_bucket] = before_begin;
+        before_begin.next = node;
+        buckets[target_bucket] = &before_begin;
     }
 
     ++this->elements_count;
@@ -167,8 +158,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator&
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator::operator++() {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator::operator++() -> Iterator& {
     if (node != nullptr) {
         node = static_cast<Node*>(node->next);
     }
@@ -183,8 +173,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator::operator++(int) {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::Iterator::operator++(int) -> Iterator {
     Iterator copy = *this;
     ++(*this);
     return copy;
@@ -219,8 +208,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator&
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator::operator++() {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator::operator++() -> ConstIterator& {
     if (node != nullptr) {
         node = static_cast<const Node*>(node->next);
     }
@@ -235,8 +223,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator::operator++(int) {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::ConstIterator::operator++(int) -> ConstIterator {
     ConstIterator copy = *this;
     ++(*this);
     return copy;
@@ -249,11 +236,19 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash() : Base() {
-    buckets.resize(10, nullptr);
-    before_begin = static_cast<NodeBase*>(allocator.allocate(1));
-    std::construct_at(before_begin);
-}
+SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash()
+    : SeparateChainingHash(allocator_type{}) {}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
+SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash(
+    const allocator_type& alloc
+) : Base(), allocator(alloc), buckets(10, nullptr, BucketAllocator(alloc)) {}
 
 template <
     typename Key,
@@ -264,7 +259,6 @@ template <
 >
 SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::~SeparateChainingHash() {
     clear();
-    delete before_begin;
 }
 
 template <
@@ -276,9 +270,8 @@ template <
 >
 SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash(
     const SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>& other
-) : Base(other), allocator(std::allocator_traits<NodeAllocator>::select_on_container_copy_construction(other.allocator)) {
-    before_begin = static_cast<NodeBase*>(allocator.allocate(1));
-    std::construct_at(before_begin);
+) : Base(other), allocator(std::allocator_traits<NodeAllocator>::select_on_container_copy_construction(other.allocator)),
+    buckets(BucketAllocator(allocator)) {
     copy_nodes(other);
 }
 
@@ -291,9 +284,14 @@ template <
 >
 SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash(
     SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&& other
-) : Base(other), allocator(std::move(other.allocator)) {
-    buckets = std::exchange(other.buckets, std::vector<NodeBase*>(1, nullptr));
-    before_begin = std::exchange(other.before_begin, nullptr);
+) : Base(other), allocator(other.allocator), buckets(1, nullptr, other.buckets.get_allocator()) {
+    const auto* head = static_cast<const Node*>(other.before_begin.next);
+    const size_type head_bucket = head ? other.bucket(head->entry.first) : other.buckets.size();
+    buckets.swap(other.buckets);
+    before_begin.next = std::exchange(other.before_begin.next, nullptr);
+    if (head != nullptr) {
+        buckets[head_bucket] = &before_begin;
+    }
     other.elements_count = 0;
 }
 
@@ -304,10 +302,9 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator=(
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator=(
     const SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>& other
-) {
+) -> SeparateChainingHash& {
     if (this == &other) {
         return *this;
     }
@@ -315,6 +312,8 @@ SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&
     clear();
 
     if constexpr (std::allocator_traits<NodeAllocator>::propagate_on_container_copy_assignment::value) {
+        const BucketVector empty_buckets(other.buckets.get_allocator());
+        buckets = empty_buckets;
         allocator = other.allocator;
     }
 
@@ -331,37 +330,42 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator=(
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator=(
     SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&& other
-) {
+) -> SeparateChainingHash& {
     if (this == &other) {
         return *this;
     }
 
+    const auto* head = static_cast<const Node*>(other.before_begin.next);
+    const size_type head_bucket = head ? other.bucket(head->entry.first) : other.buckets.size();
     clear();
 
     using Traits = std::allocator_traits<NodeAllocator>;
-    bool can_take_nodes = true;
+    const auto take_list = [&] {
+        before_begin.next = std::exchange(other.before_begin.next, nullptr);
+        if (head != nullptr) {
+            buckets[head_bucket] = &before_begin;
+        }
+    };
 
     if constexpr (Traits::propagate_on_container_move_assignment::value) {
+        BucketVector empty_buckets(1, nullptr, other.buckets.get_allocator());
         allocator = std::move(other.allocator);
-    } else if constexpr (!Traits::is_always_equal::value) {
-        can_take_nodes = allocator == other.allocator;
-    }
-
-    if (can_take_nodes) {
+        buckets = std::move(other.buckets);
+        other.buckets = std::move(empty_buckets);
+        take_list();
+    } else if constexpr (Traits::is_always_equal::value) {
         buckets.swap(other.buckets);
-        std::swap(before_begin, other.before_begin);
+        take_list();
+    } else if (allocator == other.allocator) {
+        buckets.swap(other.buckets);
+        take_list();
     } else {
         buckets.assign(other.buckets.size(), nullptr);
 
-        if (before_begin == nullptr) {
-            before_begin = new NodeBase{};
-        }
-
-        NodeBase* tail = before_begin;
-        NodeBase* current = other.before_begin ? other.before_begin->next : nullptr;
+        NodeBase* tail = &before_begin;
+        NodeBase* current = other.before_begin.next;
 
         for (; current != nullptr; current = current->next) {
             auto* source = static_cast<Node*>(current);
@@ -392,8 +396,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::allocator_type
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::get_allocator() const noexcept {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::get_allocator() const noexcept -> allocator_type {
     return static_cast<allocator_type>(allocator);
 }
 
@@ -405,7 +408,7 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::begin() noexcept -> iterator {
-    return Iterator(before_begin == nullptr ? nullptr : static_cast<Node*>(before_begin->next));
+    return Iterator(static_cast<Node*>(before_begin.next));
 }
 
 template <
@@ -416,7 +419,7 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::begin() const noexcept -> const_iterator {
-    return ConstIterator(before_begin == nullptr ? nullptr : static_cast<const Node*>(before_begin->next));
+    return ConstIterator(static_cast<const Node*>(before_begin.next));
 }
 
 template <
@@ -471,11 +474,11 @@ template <
     typename Allocator
 >
 void SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::clear() noexcept {
-    NodeBase* current = before_begin ? before_begin->next : nullptr;
+    NodeBase* current = before_begin.next;
 
     while (current != nullptr) {
         NodeBase* next = current->next;
-        Node* node = static_cast<Node*>(current);
+        auto* node = static_cast<Node*>(current);
 
         std::destroy_at(node);
         allocator.deallocate(node, 1);
@@ -483,9 +486,7 @@ void SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::clear() noexce
         current = next;
     }
 
-    if (before_begin != nullptr) {
-        before_begin->next = nullptr;
-    }
+    before_begin.next = nullptr;
 
     std::fill(buckets.begin(), buckets.end(), nullptr);
     this->elements_count = 0;
@@ -498,31 +499,41 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::size_type
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::erase(const Key& key) {
-    size_t index = this->hash(key) % buckets.size();
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::erase(const Key& key) -> size_type {
+    const size_type index = bucket(key);
+    NodeBase* before = buckets[index];
+    if (before == nullptr) {
+        return 0;
+    }
 
-    Node* curr_node = buckets[index];
-    Node* prev_node = nullptr;
+    NodeBase* previous = before;
+    while (previous->next != nullptr) {
+        auto* node = static_cast<Node*>(previous->next);
+        if (bucket(node->entry.first) != index) {
+            break;
+        }
 
-    while (curr_node != nullptr) {
-        if (this->key_equal_value(curr_node->key, key)) {
-            if (prev_node == nullptr) {
-                buckets[index] = curr_node->next;
-            } else {
-                prev_node->next = curr_node->next;
+        if (this->key_equal_value(node->entry.first, key)) {
+            NodeBase* next = node->next;
+            const size_type next_bucket = next == nullptr
+                ? buckets.size()
+                : bucket(static_cast<const Node*>(next)->entry.first);
+            if (next_bucket != index) {
+                if (previous == before) {
+                    buckets[index] = nullptr;
+                }
+                if (next != nullptr) {
+                    buckets[next_bucket] = previous;
+                }
             }
-
-            std::destroy_at(curr_node);
-            allocator.deallocate(curr_node, 1);
-
-            this->elements_count -= 1;
-
+            previous->next = next;
+            std::destroy_at(node);
+            allocator.deallocate(node, 1);
+            --this->elements_count;
             return 1;
         }
 
-        prev_node = curr_node;
-        curr_node = curr_node->next;
+        previous = node;
     }
 
     return 0;
@@ -584,7 +595,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find(const Key &key) -> iterator {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find(const Key& key) -> iterator {
     return Iterator(find_node(key));
 }
 
@@ -595,7 +606,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find(const Key &key) const -> const_iterator {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find(const Key& key) const -> const_iterator {
     return ConstIterator(find_node(key));
 }
 
@@ -607,7 +618,7 @@ template <
     typename Allocator
 >
 bool SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::contains(const Key& key) const {
-    return find_node(key) == nullptr ? false : true;
+    return find_node(key) != nullptr;
 }
 
 template <
@@ -617,8 +628,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::size_type
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::bucket_count() const {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::bucket_count() const -> size_type {
     return buckets.size();
 }
 
@@ -630,13 +640,13 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::bucket_size(
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::size_type n
+    size_type n
 ) const -> size_type {
     if (n >= buckets.size()) {
         return 0;
     }
 
-    NodeBase* before = buckets[n];
+    const NodeBase* before = buckets[n];
     if (before == nullptr) {
         return 0;
     }
@@ -660,8 +670,7 @@ template <
     typename KeyEqual,
     typename Allocator
 >
-SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::size_type
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::bucket(const Key& key) const {
+auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::bucket(const Key& key) const -> size_type {
     return this->hash(key) % buckets.size();
 }
 
@@ -673,27 +682,42 @@ template <
     typename Allocator
 >
 void SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::rehash(
-    SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::size_type count
+    size_type count
 ) {
-    size_type mininum_buckets = std::max(static_cast<size_type>(
+    const size_type minimum_buckets = std::max(static_cast<size_type>(
         std::ceil(this->elements_count / static_cast<double>(this->max_load_factor()))
     ), size_type{1});
-    size_type new_bucket_count = std::max(count, mininum_buckets);
 
-    std::vector<node_type*> new_buckets;
-    new_buckets.resize(new_bucket_count, nullptr);
+    const size_type new_bucket_count = std::max(count, minimum_buckets);
+    BucketVector new_buckets(new_bucket_count, nullptr, buckets.get_allocator());
 
-    for (Node* node : buckets) {
-        while (node != nullptr) {
-            Node* next_node = node->next;
-
-            size_type new_index = this->hash(node->key) % new_bucket_count;
-            node->next = new_buckets[new_index];
-
-            new_buckets[new_index] = node;
-            node = next_node;
-        }
+    using RehashEntry = std::pair<NodeBase*, size_type>;
+    using RehashAllocator =
+        typename std::allocator_traits<Allocator>::template rebind_alloc<RehashEntry>;
+    std::vector<RehashEntry, RehashAllocator> nodes{RehashAllocator(allocator)};
+    nodes.reserve(this->elements_count);
+    for (NodeBase* current = before_begin.next;
+         current != nullptr;
+         current = current->next) {
+        const auto* node = static_cast<const Node*>(current);
+        nodes.emplace_back(current, this->hash(node->entry.first) % new_bucket_count);
     }
 
-    buckets = std::move(new_buckets);
+    before_begin.next = nullptr;
+    size_type head_bucket = new_bucket_count;
+    for (const auto& [node, index] : nodes) {
+        NodeBase* before = new_buckets[index];
+        if (before == nullptr) {
+            before = &before_begin;
+            new_buckets[index] = before;
+            if (head_bucket != new_bucket_count) {
+                new_buckets[head_bucket] = node;
+            }
+            head_bucket = index;
+        }
+        node->next = before->next;
+        before->next = node;
+    }
+
+    buckets.swap(new_buckets);
 }
