@@ -21,6 +21,28 @@ template <
     typename KeyEqual,
     typename Allocator
 >
+auto HashTable<Key, Value, Hash, KeyEqual, Allocator>::operator[](const Key &key) -> Value& {
+    return find_and_insert(key);
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
+auto HashTable<Key, Value, Hash, KeyEqual, Allocator>::operator[](Key&& key) -> Value& {
+    return find_and_insert(std::move(key));
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
 HashTable<Key, Value, Hash, KeyEqual, Allocator>::size_type
     HashTable<Key, Value, Hash, KeyEqual, Allocator>::count(const Key& key) const {
     return contains(key) ? 1 : 0;
@@ -67,7 +89,8 @@ template <
     typename Allocator
 >
 float HashTable<Key, Value, Hash, KeyEqual, Allocator>::load_factor() const {
-    return static_cast<float>(this->elements_count) / bucket_count();
+    const auto count = bucket_count();
+    return count == 0 ? 0.0f : static_cast<float>(elements_count) / count;
 }
 
 template <

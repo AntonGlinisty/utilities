@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cstddef>
 #include <memory>
 
@@ -50,8 +52,8 @@ class HashTable {
     virtual Value& at(const Key& key) = 0;
     virtual const Value& at(const Key& key) const = 0;
 
-    virtual Value& operator[](const Key& key) = 0;
-    virtual Value& operator[](Key&& key) = 0;
+    Value& operator[](const Key& key);
+    Value& operator[](Key&& key);
 
     size_type count(const Key& key) const;
     virtual bool contains(const Key& key) const = 0;
@@ -80,6 +82,9 @@ class HashTable {
     key_equal key_eq() const;
 
   protected:
+  	virtual Value& find_and_insert(const Key& key) = 0;
+    virtual Value& find_and_insert(Key&& key) = 0;
+
     Hash hash;
     KeyEqual key_equal_value;
     size_type elements_count;

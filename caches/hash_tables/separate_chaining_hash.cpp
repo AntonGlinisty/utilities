@@ -57,6 +57,10 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_node(const Key& key) const -> const node_type* {
+    if (buckets.empty()) {
+        return nullptr;
+    }
+
     const size_type target_bucket = bucket(key);
 
     const NodeBase* before = buckets[target_bucket];
@@ -86,7 +90,11 @@ template <
     typename Allocator
 >
 template <typename K>
-Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_insert(K&& key) {
+Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_insert_impl(K&& key) {
+    if (buckets.empty()) {
+        rehash(1);
+    }
+    
     const size_type target_bucket = bucket(key);
 
     NodeBase* before = buckets[target_bucket];
@@ -127,6 +135,28 @@ Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_ins
     }
 
     return node->entry.second;
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
+Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_insert(const Key& key) {
+    find_and_insert_impl(key);
+}
+
+template <
+    typename Key,
+    typename Value,
+    typename Hash,
+    typename KeyEqual,
+    typename Allocator
+>
+Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::find_and_insert(Key&& key) {
+    find_and_insert_impl(std::move(key));
 }
 
 template <
@@ -284,14 +314,17 @@ template <
 >
 SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::SeparateChainingHash(
     SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>&& other
-) : Base(other), allocator(other.allocator), buckets(1, nullptr, other.buckets.get_allocator()) {
+) : Base(other), allocator(other.allocator), buckets(other.buckets.get_allocator()) {
     const auto* head = static_cast<const Node*>(other.before_begin.next);
     const size_type head_bucket = head ? other.bucket(head->entry.first) : other.buckets.size();
+
     buckets.swap(other.buckets);
     before_begin.next = std::exchange(other.before_begin.next, nullptr);
+
     if (head != nullptr) {
         buckets[head_bucket] = &before_begin;
     }
+
     other.elements_count = 0;
 }
 
@@ -350,10 +383,8 @@ auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator=(
     };
 
     if constexpr (Traits::propagate_on_container_move_assignment::value) {
-        BucketVector empty_buckets(1, nullptr, other.buckets.get_allocator());
         allocator = std::move(other.allocator);
         buckets = std::move(other.buckets);
-        other.buckets = std::move(empty_buckets);
         take_list();
     } else if constexpr (Traits::is_always_equal::value) {
         buckets.swap(other.buckets);
@@ -500,6 +531,10 @@ template <
     typename Allocator
 >
 auto SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::erase(const Key& key) -> size_type {
+    if (buckets.empty()) {
+        return 0;
+    }
+    
     const size_type index = bucket(key);
     NodeBase* before = buckets[index];
     if (before == nullptr) {
@@ -564,28 +599,6 @@ const Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::at(con
     }
 
     throw std::out_of_range("");
-}
-
-template <
-    typename Key,
-    typename Value,
-    typename Hash,
-    typename KeyEqual,
-    typename Allocator
->
-Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator[](const Key& key) {
-    return find_and_insert(key);
-}
-
-template <
-    typename Key,
-    typename Value,
-    typename Hash,
-    typename KeyEqual,
-    typename Allocator
->
-Value& SeparateChainingHash<Key, Value, Hash, KeyEqual, Allocator>::operator[](Key&& key) {
-    return find_and_insert(std::move(key));
 }
 
 template <
